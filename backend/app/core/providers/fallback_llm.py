@@ -9,6 +9,9 @@ class ExtractiveLLMProvider:
     def model(self) -> str:
         return "extractive-fallback-v1"
 
+    async def rewrite_question(self, question: str, history: list[dict]) -> str:
+        return question
+
     async def generate_answer(
         self,
         question: str,

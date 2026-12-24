@@ -5,7 +5,12 @@ from app.db.supabase_client import Database
 from app.models.law import RetrievedLaw
 
 
-RELEVANCE_THRESHOLD = 0.4
+# Maximum cosine distances for a match to count as relevant, measured with
+# text-embedding-3-small. Correct laws usually score under 0.4 but can reach ~0.45;
+# off-topic questions score 0.56+. The relaxed limit applies only when nothing passes
+# the strict one, so weak matches never sit alongside strong ones.
+STRICT_THRESHOLD = 0.4
+RELAXED_THRESHOLD = 0.5
 
 
 class LawRetriever:
@@ -29,5 +34,10 @@ class LawRetriever:
                 query_embedding=embedding,
                 limit=limit,
             )
-        # Discard results too dissimilar to the question — prevents hallucination from irrelevant excerpts
-        return [r for r in results if r.score <= RELEVANCE_THRESHOLD]
+        return _relevant(results)
+
+
+def _relevant(results: list[RetrievedLaw]) -> list[RetrievedLaw]:
+    """Discard laws too dissimilar to the question, so answers never rest on irrelevant excerpts."""
+    strong = [r for r in results if r.score <= STRICT_THRESHOLD]
+    return strong or [r for r in results if r.score <= RELAXED_THRESHOLD]

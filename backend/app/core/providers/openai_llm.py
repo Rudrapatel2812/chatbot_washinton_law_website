@@ -2,11 +2,13 @@ import openai
 from openai import AsyncOpenAI
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
-from app.core.prompts import ANSWER_PROMPT_V1
+from app.core.prompts import ANSWER_PROMPT_V1, REWRITE_PROMPT_V1
 from app.models.chat import Answer, Citation
 from app.models.law import RetrievedLaw
 
 _RETRYABLE = (openai.APIConnectionError, openai.APITimeoutError, openai.InternalServerError)
+
+_REWRITE_TIMEOUT_SECONDS = 8.0
 
 
 class OpenAILLMProvider:
@@ -17,6 +19,19 @@ class OpenAILLMProvider:
     @property
     def model(self) -> str:
         return self._model
+
+    async def rewrite_question(self, question: str, history: list[dict]) -> str:
+        response = await self._client.chat.completions.create(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": REWRITE_PROMPT_V1},
+                *history,
+                {"role": "user", "content": f"Latest message to rewrite: {question}"},
+            ],
+            temperature=0,
+            timeout=_REWRITE_TIMEOUT_SECONDS,
+        )
+        return (response.choices[0].message.content or "").strip() or question
 
     @retry(
         retry=retry_if_exception_type(_RETRYABLE),
