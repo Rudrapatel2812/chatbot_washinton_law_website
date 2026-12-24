@@ -17,4 +17,5 @@ def all_visitors() -> str:
     return "all"
 
 
-limiter = Limiter(key_func=client_address)
+# "endpoint" counts per route; the default counts per URL, so a new ID in the path would reset it
+limiter = Limiter(key_func=client_address, key_style="endpoint")

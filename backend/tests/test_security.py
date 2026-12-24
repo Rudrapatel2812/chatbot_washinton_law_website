@@ -1,5 +1,6 @@
 """Security behaviour, exercised over HTTP through the real app."""
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -134,3 +135,9 @@ def test_history_lookups_are_rate_limited(client) -> None:
     statuses = [client.get(f"/api/history/{OWNER}").status_code for _ in range(61)]
 
     assert statuses[-1] == 429
+
+
+def test_history_rate_limit_is_shared_across_session_ids(client) -> None:
+    statuses = [client.get(f"/api/history/{uuid4()}").status_code for _ in range(61)]
+
+    assert statuses == [200] * 60 + [429]
