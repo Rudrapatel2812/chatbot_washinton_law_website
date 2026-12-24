@@ -1,3 +1,4 @@
+import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.embeddings import EmbeddingProvider
@@ -10,9 +11,22 @@ from app.limiter import limiter
 from app.models.chat import Answer, QueryRequest
 
 router = APIRouter(tags=["chat"])
+logger = structlog.get_logger(__name__)
 
 # Number of prior messages passed to the LLM for conversation memory (3 turns)
 _HISTORY_WINDOW = 6
+
+
+async def _standalone_question(question: str, history: list[dict], llm_provider: LLMProvider) -> str:
+    """Resolve a follow-up ("how many days do they have?") into something searchable."""
+    if not history:
+        return question
+    try:
+        return await llm_provider.rewrite_question(question, history)
+    except Exception as exc:
+        # Searching the original wording is better than failing the whole request
+        logger.warning("question_rewrite_failed", error=str(exc))
+        return question
 
 
 @router.post("/query", response_model=Answer, response_model_exclude={"retrieved_laws"})
@@ -24,9 +38,6 @@ async def query(
     embedding_provider: EmbeddingProvider = Depends(get_embedding_provider),
     llm_provider: LLMProvider = Depends(get_llm_provider),
 ) -> Answer:
-    retriever = LawRetriever(database, embedding_provider)
-    retrieved_laws = await retriever.retrieve(body.question, body.jurisdiction_code)
-
     # Fetch recent conversation turns so the LLM has memory of this session
     history: list[dict] = []
     if body.conversation_id:
@@ -36,6 +47,10 @@ async def query(
             {"role": row["role"], "content": row["content"]}
             for row in rows[-_HISTORY_WINDOW:]
         ]
+
+    search_question = await _standalone_question(body.question, history, llm_provider)
+    retriever = LawRetriever(database, embedding_provider)
+    retrieved_laws = await retriever.retrieve(search_question, body.jurisdiction_code)
 
     try:
         answer = await llm_provider.generate_answer(body.question, retrieved_laws, history)

@@ -9,6 +9,10 @@ class LLMProvider(Protocol):
     def model(self) -> str:
         ...
 
+    async def rewrite_question(self, question: str, history: list[dict]) -> str:
+        """Turn a follow-up into a question that makes sense without the history."""
+        ...
+
     async def generate_answer(
         self,
         question: str,
