@@ -4,10 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app.core.embeddings import EmbeddingProvider
 from app.core.llm import LLMProvider
 from app.core.retrieval import LawRetriever
-from app.db.queries import create_conversation, fetch_messages, save_message
+from app.db.queries import create_conversation, fetch_messages_for_session, save_message
 from app.db.supabase_client import Database
 from app.dependencies import get_database, get_embedding_provider, get_llm_provider
-from app.limiter import limiter
+from app.limiter import all_visitors, limiter
 from app.models.chat import Answer, QueryRequest
 
 router = APIRouter(tags=["chat"])
@@ -31,6 +31,7 @@ async def _standalone_question(question: str, history: list[dict], llm_provider:
 
 @router.post("/query", response_model=Answer, response_model_exclude={"retrieved_laws"})
 @limiter.limit("15/minute")
+@limiter.limit("60/minute;1000/day", key_func=all_visitors)
 async def query(
     request: Request,
     body: QueryRequest,
@@ -42,7 +43,9 @@ async def query(
     history: list[dict] = []
     if body.conversation_id:
         async with database.acquire() as conn:
-            rows = await fetch_messages(conn, body.conversation_id)
+            rows = await fetch_messages_for_session(conn, body.conversation_id, body.session_id)
+        if not rows:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
         history = [
             {"role": row["role"], "content": row["content"]}
             for row in rows[-_HISTORY_WINDOW:]
@@ -55,7 +58,8 @@ async def query(
     try:
         answer = await llm_provider.generate_answer(body.question, retrieved_laws, history)
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.error("answer_generation_failed", error=str(exc))
+        raise HTTPException(status_code=503, detail="The assistant is unavailable. Please try again.") from exc
 
     if body.session_id:
         async with database.acquire() as conn:
