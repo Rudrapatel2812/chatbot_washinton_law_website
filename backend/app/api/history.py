@@ -1,17 +1,24 @@
 import json
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 
 from app.db.queries import fetch_conversations, fetch_messages_for_session
 from app.db.supabase_client import Database
 from app.dependencies import get_database
+from app.limiter import limiter
+from app.models.chat import UUID_PATTERN
 
 router = APIRouter(tags=["history"])
 
+UuidPath = Annotated[str, Path(pattern=UUID_PATTERN)]
+
 
 @router.get("/history/{session_id}")
+@limiter.limit("60/minute")
 async def get_conversations(
-    session_id: str,
+    request: Request,
+    session_id: UuidPath,
     database: Database = Depends(get_database),
 ) -> dict:
     async with database.acquire() as conn:
@@ -30,9 +37,11 @@ async def get_conversations(
 
 
 @router.get("/history/{session_id}/{conversation_id}")
+@limiter.limit("60/minute")
 async def get_messages(
-    session_id: str,
-    conversation_id: str,
+    request: Request,
+    session_id: UuidPath,
+    conversation_id: UuidPath,
     database: Database = Depends(get_database),
 ) -> dict:
     async with database.acquire() as conn:

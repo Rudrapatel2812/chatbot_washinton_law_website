@@ -208,18 +208,6 @@ async def fetch_conversations(connection: asyncpg.Connection, session_id: str) -
     )
 
 
-async def fetch_messages(connection: asyncpg.Connection, conversation_id: str) -> list[asyncpg.Record]:
-    return await connection.fetch(
-        """
-        SELECT id, role, content, citations, created_at
-        FROM messages
-        WHERE conversation_id = $1
-        ORDER BY created_at ASC
-        """,
-        conversation_id,
-    )
-
-
 async def fetch_messages_for_session(
     connection: asyncpg.Connection,
     conversation_id: str,

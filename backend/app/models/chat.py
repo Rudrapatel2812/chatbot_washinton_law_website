@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 
 from app.models.law import RetrievedLaw
 
+UUID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+
 
 class MessageRole(str, Enum):
     user = "user"
@@ -17,8 +19,8 @@ class MessageRole(str, Enum):
 
 class QueryRequest(BaseModel):
     question: str = Field(min_length=3, max_length=4000)
-    session_id: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
-    conversation_id: Optional[str] = None
+    session_id: Optional[str] = Field(default=None, pattern=UUID_PATTERN)
+    conversation_id: Optional[str] = Field(default=None, pattern=UUID_PATTERN)
     jurisdiction_code: str = "WA"
 
 

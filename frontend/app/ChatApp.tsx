@@ -161,6 +161,7 @@ export default function ChatApp() {
           conversation_id: activeConversationId,
         }),
       });
+      if (!res.ok) throw new Error(`Request failed: ${res.status}`);
 
       const data = await res.json();
       const assistantMsg: Message = {
